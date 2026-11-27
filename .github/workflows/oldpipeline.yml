@@ -1,0 +1,85 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  workflow_call:
+    secrets:
+      GIT_USER:
+        required: true
+      GIT_TOKEN:
+        required: true
+  workflow_dispatch:
+
+env:
+  JAVA_VERSION: "11"
+  DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+  REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+  SONAR_PROJECT_ID: cdp-worker-health-data-erasure-transcend
+  SONAR_PROJECT_KEY: cdp-worker-health-data-erasure-transcend
+  GIT_HASH: $(git rev-parse --short HEAD)
+  SHORTSHA: ${GITHUB_SHA::7}
+  namespace: c360-glo-cdp-dsr
+
+jobs:
+  CI-Checks:
+    uses: c360-common-cicd-pipeline/.github/workflows/ci-check.yaml@gke-deployment-pipeline
+    with:
+      SHORTSHA: ${GITHUB_SHA::7}
+      SONAR_PROJECT_ID: cdp-worker-health-data-erasure-transcend
+      SONAR_PROJECT_KEY: cdp-worker-health-data-erasure-transcend
+    secrets:
+      user: ${{ secrets.GIT_USER }}
+      token: ${{ secrets.GIT_TOKEN }}
+      sonar_token: ${{ secrets.SONAR_TOKEN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      
+  Docker-Build:
+    needs: CI-Checks
+    uses: c360-common-cicd-pipeline/.github/workflows/docker-build.yaml@gke-deployment-pipeline
+    with:
+      REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+      DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+      SHORTSHA: ${GITHUB_SHA::7}
+    secrets:
+      user: ${{ secrets.GIT_USER }}
+      token: ${{ secrets.GIT_TOKEN }}
+
+  Helm-Dev-Deploy:
+    needs: Docker-Build
+    uses: c360-common-cicd-pipeline/.github/workflows/deploy-dev.yaml@gke-deployment-pipeline
+    with:
+      REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+      DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+      SHORTSHA: ${GITHUB_SHA::7}
+      namespace: c360-glo-cdp-dsr
+
+  Helm-STG-Deploy:
+    needs: Helm-Dev-Deploy
+    uses: c360-common-cicd-pipeline/.github/workflows/deploy-stg.yaml@gke-deployment-pipeline
+    with:
+      REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+      DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+      SHORTSHA: ${GITHUB_SHA::7}
+      namespace: c360-glo-cdp-dsr
+
+  Helm-Preprod-Deploy:
+    needs: Helm-Dev-Deploy
+    uses: c360-common-cicd-pipeline/.github/workflows/deploy-preprod.yaml@gke-deployment-pipeline
+    with:
+      REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+      DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+      SHORTSHA: ${GITHUB_SHA::7}
+      NAMESPACE: c360-glo-cdp-dsr
+
+  Helm-Prod-Deploy:
+    needs: Helm-Dev-Deploy
+    uses: c360-common-cicd-pipeline/.github/workflows/deploy-prod.yaml@gke-deployment-pipeline
+    with:
+      REPOSITORY: gcr.io/shared-gcr-c99a/cdp
+      DEPLOYMENT_NAME: cdp-worker-health-data-erasure-transcend
+      SHORTSHA: ${GITHUB_SHA::7}
+      namespace: c360-glo-cdp-dsr
